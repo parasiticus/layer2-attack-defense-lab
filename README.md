@@ -40,7 +40,8 @@ A hands-on GNS3 lab in which an attacker starts isolated in its own VLAN, **hops
 
 ## Lab environment
 
-![Starting GNS3 topology: IOSv router, IOSvL2 switch SW1, Kali attacker on Gi0/0, V10PC in VLAN 10, V20pc in VLAN 20](screenshots/00-starting-topology.png)
+![Starting GNS3 topology: ...](screenshots/00-starting-topology.png)
+
 *Starting topology. A TinyCore Linux victim is added in [Phase 2](#second-attempt-a-real-linux-victim) after the VPCS host proves impossible to ARP-spoof.*
 
 | Device | Role | Switch port | VLAN | IP address | MAC |
