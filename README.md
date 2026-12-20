@@ -32,7 +32,7 @@ A hands-on GNS3 lab in which an attacker starts isolated in its own VLAN, **hops
 - [Phase 2 — ARP spoofing / MITM](#phase-2--arp-spoofing--mitm)
 - [Phase 2 fix — Dynamic ARP Inspection](#phase-2-fix--dynamic-arp-inspection)
 - [Phase 3 — Impersonation vs. port-security](#phase-3--impersonation-vs-port-security)
-- [Notes](#Notes)
+- [Notes](#notes)
 - [Repository contents](#repository-contents)
 - [References](#references)
 
@@ -294,7 +294,7 @@ The `static` keyword tells DAI to use only the ACL, with no DHCP-snooping fallba
 
 ![macchanger sets TinyCore's MAC; DAI still denies 0c4b.422e.0000/192.168.10.30](screenshots/31-dai-mac-only-spoof-blocked.png)
 
-**Taking a complete identity does get past the binding check.** With V10PC powered down (If V10PC was left on, duplicate IP would bring down the whole LAN), Kali takes its MAC **and** IP (`00:50:79:66:68:00 / 192.168.10.21`). That pair *is* authorized, so Kali can now communicate in VLAN 10:
+**Taking a complete identity does get past the binding check.** With V10PC powered down (the real host was shut down to avoid an IP conflict), Kali takes its MAC **and** IP (`00:50:79:66:68:00 / 192.168.10.21`). That pair *is* authorized, so Kali can now communicate in VLAN 10:
 
 ![Kali eth0.10 as 00:50:79:66:68:00 / 192.168.10.21 successfully pings 192.168.10.22](screenshots/32-impersonation-passes-dai.png)
 
@@ -353,12 +353,12 @@ Kali again takes V10PC's MAC and IP, the same identity that got past DAI. The mo
 
 ## Notes
 
-1. **A convenience feature is attack surface** DTP exists to make trunking easy, but leaving it in `dynamic auto` hands a trunk to anyone. every port's mode must be set explicitly.
-2. **Layer 3 controls don't see Layer 2 attacks** We ignored the router completely and it's ACL's, because layer 2 was vulnerable.
-3. **limitations of security measurements** DAI validates IP-to-MAC pairs: a MAC-only spoof fails but spoofing IP and MAC allowed us to talk to different VLAN hosts again, however lying about another host still fails. However DAI still blocked the actual poisoning.
-4. **Layers overlap in useful ways** Port-security caught Yersinia's random-MAC DTP frames, an attack it wasn't configured for. Defense in depth sometimes catches what it wasn't aimed at.
-5. **Tune port-security to the device** `maximum 1` was used here for demonstration purposes. container hosts, and IP phones with a PC behind them legitimately use several MACs, so setting it to exactly 1 may not be recommended.
-6. My first ARP attack didn't work, and it took a while to see that the attack was fine and the targets were the problem. VPCS ignores unsolicited ARP, and the router wouldn't overwrite its existing entry for .21. Switching to a real Linux host fixed it.
+1. **A convenience feature is attack surface.** DTP exists to make trunking easy, but leaving a port in `dynamic auto` hands a trunk to anyone. Every port's mode must be set explicitly.
+2. **Layer 3 controls don't see Layer 2 attacks.** I bypassed the router and its ACLs completely, because Layer 2 was vulnerable.
+3. **Limitations of security measures.** DAI validates IP-to-MAC pairs. A MAC-only spoof fails, but spoofing both the IP and the MAC let me talk to VLAN 10 hosts again. Lying about another host still fails, so DAI still blocked the actual poisoning.
+4. **Layers overlap in useful ways.** Port-security caught Yersinia's random-MAC DTP frames, an attack it wasn't configured for. Defense in depth sometimes catches what it wasn't aimed at.
+5. **Tune port-security to the device.** `maximum 1` was used here for demonstration purposes. Hosts running VMs or containers, and IP phones with a PC behind them, legitimately use several MACs, so a limit of exactly 1 isn't always appropriate.
+6. **Check the target, not just the attack.** My first ARP attack didn't work, and it took a while to see that the attack was fine and the targets were the problem. VPCS ignores unsolicited ARP, and the router wouldn't overwrite its existing entry for .21. Switching to a real Linux host fixed it.
 
 ## Repository contents
 
