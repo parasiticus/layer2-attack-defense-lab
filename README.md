@@ -2,7 +2,7 @@
 
 A hands-on GNS3 lab in which an attacker starts isolated in its own VLAN, **hops into a protected VLAN by abusing DTP**, bypasses an inter-VLAN ACL, and escalates to a **bidirectional ARP-spoofing man-in-the-middle**. Each attack is then shut down with the matching switch control — **DTP hardening, Dynamic ARP Inspection (DAI), and port-security** — and every fix is verified by re-running the attack against it.
 
-> ⚠️ **Scope & ethics.** Everything here was done in an **isolated, private GNS3 lab on virtual devices I control**. No production or third-party networks were involved. The purpose is defensive: understanding how these Layer 2 attacks work so they can be prevented and detected.
+> **Scope & ethics:** Everything here was done in an **isolated, private GNS3 lab on virtual devices I control**. No production or third-party networks were involved. The purpose is defensive: understanding how these Layer 2 attacks work so they can be prevented and detected.
 
 ---
 
@@ -32,7 +32,7 @@ A hands-on GNS3 lab in which an attacker starts isolated in its own VLAN, **hops
 - [Phase 2 — ARP spoofing / MITM](#phase-2--arp-spoofing--mitm)
 - [Phase 2 fix — Dynamic ARP Inspection](#phase-2-fix--dynamic-arp-inspection)
 - [Phase 3 — Impersonation vs. port-security](#phase-3--impersonation-vs-port-security)
-- [Lessons learned](#lessons-learned)
+- [Notes](#Notes)
 - [Repository contents](#repository-contents)
 - [References](#references)
 
@@ -98,7 +98,7 @@ The ACL works. (The target, `192.168.10.22`, is the TinyCore host from Phase 2. 
 
 ### Background
 
-**Dynamic Trunking Protocol (DTP)** lets Cisco switch ports negotiate trunking automatically. A port in `dynamic auto` or `dynamic desirable` mode will form a trunk with any neighbor that sends the right DTP frames — including an attacker. Once the link is a trunk, the attacker can send 802.1Q-tagged frames into any VLAN the trunk allows. This is the **switch-spoofing** form of VLAN hopping (the other form, double-tagging, abuses the native VLAN instead).
+**Dynamic Trunking Protocol (DTP)** lets Cisco switch ports negotiate trunking automatically. A port in `dynamic auto` or `dynamic desirable` mode will form a trunk with any neighbor that sends the right DTP frames (including an attacker). Once the link is a trunk, the attacker can send 802.1Q-tagged frames into any VLAN the trunk allows. This is the **switch-spoofing** form of VLAN hopping (the other form is double-tagging which abuses the native VLAN).
 
 ### Attack
 
@@ -131,9 +131,9 @@ sudo ip link set eth0.10 up
 
 ![eth0 still in VLAN 99; eth0.10 up with 192.168.10.30/24](screenshots/09-vlan10-subinterface-up.png)
 
-### The ACL is bypassed, not defeated
+### The ACL is bypassed
 
-The same ping that was filtered a moment ago now **succeeds**, and the ACL's deny counter is **still at 5**. The permit counter keeps climbing from other traffic, but the deny line never sees the hopped packets:
+The same ping that was filtered a moment ago now succeeds, and the ACL's deny counter is still at 5. The permit counter keeps climbing from other traffic, but the deny line never sees the hopped packets:
 
 ![ping -I eth0.10 192.168.10.22 succeeds; deny counter unchanged at 5 matches](screenshots/10-acl-bypassed-counter-frozen.png)
 
@@ -145,9 +145,9 @@ The switch confirms it: Kali's MAC is now learned **in VLAN 10** on Gi0/0:
 
 ![show mac address-table vlan 10 with 0c4e.34f3.0000 on Gi0/0](screenshots/12-mac-table-attacker-in-vlan10.png)
 
-> **Impact.** One misconfigured access port undid the VLAN design. The attacker reached a protected VLAN at Layer 2, and because the traffic never touched the router, **the inter-VLAN ACL, or any firewall policy on the Layer 3 device, was irrelevant.**
+> **Impact:** One misconfigured access port undid the VLAN design. The attacker reached a protected VLAN at Layer 2, and because the traffic never touched the router, **the inter-VLAN ACL, or any firewall policy on the Layer 3 device, was irrelevant.**
 >
-> **Scope note.** On a trunk the attacker sees its own traffic plus anything the switch floods in VLAN 10 (broadcast, multicast, unknown unicast). It does *not* automatically see unicast conversations between other hosts. That requires the MITM in Phase 2.
+> **Scope note:** On a trunk the attacker sees its own traffic plus anything the switch floods in VLAN 10 (broadcast, multicast, unknown unicast). It does *not* automatically see unicast conversations between other hosts. That requires the MITM in Phase 2.
 
 ---
 
@@ -294,7 +294,7 @@ The `static` keyword tells DAI to use only the ACL, with no DHCP-snooping fallba
 
 ![macchanger sets TinyCore's MAC; DAI still denies 0c4b.422e.0000/192.168.10.30](screenshots/31-dai-mac-only-spoof-blocked.png)
 
-**Taking a complete identity does get past the binding check.** With V10PC powered down, Kali takes its MAC **and** IP (`00:50:79:66:68:00 / 192.168.10.21`). That pair *is* authorized, so Kali can now communicate in VLAN 10:
+**Taking a complete identity does get past the binding check.** With V10PC powered down (If V10PC was left on, duplicate IP would bring down the whole LAN), Kali takes its MAC **and** IP (`00:50:79:66:68:00 / 192.168.10.21`). That pair *is* authorized, so Kali can now communicate in VLAN 10:
 
 ![Kali eth0.10 as 00:50:79:66:68:00 / 192.168.10.21 successfully pings 192.168.10.22](screenshots/32-impersonation-passes-dai.png)
 
@@ -351,15 +351,14 @@ Kali again takes V10PC's MAC and IP, the same identity that got past DAI. The mo
 
 ---
 
-## Lessons learned
+## Notes
 
-1. **A convenience feature is attack surface.** DTP exists to make trunking easy; left in `dynamic auto`, it hands a trunk to anyone who asks. Set every port's mode explicitly.
-2. **Layer 3 controls don't see Layer 2 attacks.** The deny counter that stayed at 5 while the "forbidden" host answered pings is the clearest proof in this lab.
-3. **An attack that fails is a finding.** The first ARP attack was correct but landed on endpoints that ignore unsolicited replies. Finding that out, and seeing the router keep `.21` while giving up `.22`, taught more than a first-try success would have.
-4. **Know exactly what a control checks.** DAI validates IP-to-MAC *pairs*: a MAC-only spoof fails, full impersonation passes, and lying about another host still fails. That precision is what shows which control has to cover the remaining gap.
-5. **DAI fails closed.** With static addressing, every legitimate host and the gateway need a binding (ARP ACL or DHCP snooping), and uplinks should be set as trusted, or DAI drops legitimate traffic as well.
-6. **Layers overlap in useful ways.** Port-security caught Yersinia's random-MAC DTP frames, an attack it wasn't configured for. Defense in depth sometimes catches what it wasn't aimed at.
-7. **Tune port-security to the device.** `maximum 1` fits a single workstation. Hypervisors, container hosts, and IP phones with a PC behind them legitimately use several MACs.
+1. **A convenience feature is attack surface** DTP exists to make trunking easy, but leaving it in `dynamic auto` hands a trunk to anyone. every port's mode must be set explicitly.
+2. **Layer 3 controls don't see Layer 2 attacks** We ignored the router completely and it's ACL's, because layer 2 was vulnerable.
+3. **limitations of security measurements** DAI validates IP-to-MAC pairs: a MAC-only spoof fails but spoofing IP and MAC allowed us to talk to different VLAN hosts again, however lying about another host still fails. However DAI still blocked the actual poisoning.
+4. **Layers overlap in useful ways** Port-security caught Yersinia's random-MAC DTP frames, an attack it wasn't configured for. Defense in depth sometimes catches what it wasn't aimed at.
+5. **Tune port-security to the device** `maximum 1` was used here for demonstration purposes. container hosts, and IP phones with a PC behind them legitimately use several MACs, so setting it to exactly 1 may not be recommended.
+6. My first ARP attack didn't work, and it took a while to see that the attack was fine and the targets were the problem. VPCS ignores unsolicited ARP, and the router wouldn't overwrite its existing entry for .21. Switching to a real Linux host fixed it.
 
 ## Repository contents
 
